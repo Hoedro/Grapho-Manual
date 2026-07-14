@@ -69,6 +69,16 @@ class GestorRedeProfissional:
         net.from_nx(self.grafo)
         net.write_html(ficheiro_html)
 
+        # Injeta o rodapé de autoria no HTML gerado
+        rodape = ('<div style="position:fixed;bottom:0;left:0;width:100%;text-align:center;'
+                  'color:#888;background:#1a1a1a;padding:6px 0;'
+                  'font-family:sans-serif;font-size:13px;z-index:10;">'
+                  'Pedro Horta Solu&ccedil;&otilde;es IA &middot; open source (Apache 2.0)</div>')
+        with open(ficheiro_html, 'r', encoding='utf-8') as f:
+            html = f.read()
+        with open(ficheiro_html, 'w', encoding='utf-8') as f:
+            f.write(html.replace("</body>", rodape + "\n</body>"))
+
         # Abre automaticamente no navegador padrão do sistema
         caminho_absoluto = f"file://{os.path.abspath(ficheiro_html)}"
         webbrowser.open(caminho_absoluto)

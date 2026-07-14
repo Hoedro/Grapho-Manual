@@ -1,9 +1,18 @@
 # interface.py
+import os
+import sys
 import customtkinter as ctk
+import tkinter as tk
 from tkinter import messagebox, filedialog
 from datetime import date
 import consultas
 import relatorios
+
+
+def _caminho_recurso(relativo):
+    """Resolve caminhos de recursos, quer em execução normal quer dentro do .exe (PyInstaller)."""
+    base = getattr(sys, "_MEIPASS", os.path.dirname(os.path.abspath(__file__)))
+    return os.path.join(base, relativo)
 
 class AppInterface(ctk.CTk):
     def __init__(self, gestor):
@@ -16,9 +25,24 @@ class AppInterface(ctk.CTk):
         ctk.set_appearance_mode("dark")
         ctk.set_default_color_theme("blue")
 
+        # Ícone da janela
+        try:
+            self._icone = tk.PhotoImage(file=_caminho_recurso(os.path.join("assets", "icone.png")))
+            self.iconphoto(True, self._icone)
+        except Exception:
+            pass  # sem ícone, a aplicação continua a funcionar
+
+        # Rodapé (empacotado primeiro para reservar o espaço inferior)
+        rodape = ctk.CTkLabel(
+            self,
+            text="Pedro Horta Soluções IA  ·  open source (Apache 2.0)",
+            font=("Arial", 12), text_color="gray"
+        )
+        rodape.pack(side="bottom", pady=(0, 8))
+
         # Criação das Abas
         self.tabview = ctk.CTkTabview(self)
-        self.tabview.pack(padx=20, pady=20, fill="both", expand=True)
+        self.tabview.pack(padx=20, pady=(20, 10), fill="both", expand=True)
 
         self.tab_entidades = self.tabview.add("Adicionar Entidade")
         self.tab_relacoes = self.tabview.add("Adicionar Relação")

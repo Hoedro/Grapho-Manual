@@ -16,7 +16,15 @@ Aplicação modular em Python para mapear, visualizar e **consultar** a sua rede
 
 Os dados são guardados localmente em `rede_laboral.json`.
 
-## 🚀 Instalação e Execução
+## 💾 Download (Windows)
+
+Descarregue o executável pronto a usar (`GraphoManual.exe`) na página de
+[**Releases**](https://github.com/Hoedro/Grapho-Manual/releases/latest) — não precisa de instalar Python.
+
+> Nota: por não ser assinado digitalmente, o Windows SmartScreen pode mostrar um aviso.
+> Clique em "Mais informações" → "Executar mesmo assim".
+
+## 🚀 Instalação a partir do código (Linux/Mac/Windows)
 
 Requer Python 3.10 ou superior.
 
@@ -40,3 +48,14 @@ python main.py
 ## 🔒 Privacidade
 
 O ficheiro `rede_laboral.json` contém os seus contactos pessoais e está no `.gitignore` — **não é enviado para o GitHub**. Faça uma cópia de segurança dele à parte.
+
+## 💛 Apoiar
+
+Este programa é gratuito. Se lhe for útil, considere apoiar o desenvolvimento:
+[**PayPal — @PedroHorta**](https://www.paypal.me/PedroHorta)
+
+## 📄 Licença
+
+© 2026 **Pedro Horta Soluções IA** — open source sob a licença [Apache 2.0](LICENSE).
+O software é fornecido "tal como está" (*AS IS*), **sem garantias de qualquer tipo nem
+responsabilidade do autor**, nos termos das secções 7 e 8 da licença.
