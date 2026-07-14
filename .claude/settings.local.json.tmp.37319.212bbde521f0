@@ -1,0 +1,14 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(curl -s https://api.github.com/repos/Hoedro/Grapho-Manual/contents/)",
+      "Bash(python3 -c \"import json,sys; [print\\(f['name'], f['size']\\) for f in json.load\\(sys.stdin\\)]\")",
+      "Bash(python3 *)",
+      "Bash(./venv/bin/pip install *)",
+      "Bash(./venv/bin/python -c \"import networkx; print\\('networkx', networkx.__version__\\)\")",
+      "Bash(git add *)",
+      "Bash(git commit -m ' *)",
+      "Bash(git push *)"
+    ]
+  }
+}

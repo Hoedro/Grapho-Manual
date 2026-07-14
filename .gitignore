@@ -1,0 +1,13 @@
+# Dados pessoais — NUNCA enviar para o GitHub
+rede_laboral.json
+relatorio_rede_*.md
+
+# Ficheiros gerados
+visualizacao_rede.html
+lib/
+
+# Python
+__pycache__/
+*.pyc
+venv/
+.venv/
