@@ -1,0 +1,967 @@
+<!DOCTYPE html>
+<html lang="pt">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Grapho Manual — Mapa de Relações Profissionais</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/vis-network/9.1.9/standalone/umd/vis-network.min.js"></script>
+<style>
+  :root{
+    --bg:#141619; --panel:#1d2126; --panel2:#23282e; --line:#2e343b;
+    --ink:#e8eaed; --mute:#8b939d; --accent:#3498db; --accent2:#2b7cb8;
+    --ok:#27ae60; --warn:#e67e22; --err:#e74c3c;
+    --pessoa:#3498db; --website:#e74c3c; --empresa:#f1c40f; --software:#9b59b6;
+    font-size:15px;
+  }
+  *{box-sizing:border-box; margin:0; padding:0;}
+  body{
+    background:var(--bg); color:var(--ink);
+    font-family:"Segoe UI", system-ui, -apple-system, sans-serif;
+    height:100vh; display:flex; flex-direction:column; overflow:hidden;
+  }
+  header{
+    display:flex; align-items:center; gap:12px;
+    padding:10px 18px; border-bottom:1px solid var(--line); background:var(--panel);
+    flex-shrink:0;
+  }
+  header h1{font-size:1.05rem; font-weight:600; letter-spacing:.02em;}
+  header .sub{color:var(--mute); font-size:.8rem;}
+  header .spacer{flex:1;}
+  .dot{width:10px; height:10px; border-radius:50%; background:var(--mute); flex-shrink:0;}
+  .dot.dirty{background:var(--warn);}
+  #estado-dados{font-size:.78rem; color:var(--mute);}
+
+  main{flex:1; display:flex; min-height:0;}
+  aside{
+    width:400px; flex-shrink:0; display:flex; flex-direction:column;
+    border-right:1px solid var(--line); background:var(--panel); min-height:0;
+  }
+  nav{display:flex; flex-wrap:wrap; border-bottom:1px solid var(--line);}
+  nav button{
+    flex:1 1 auto; padding:9px 6px; background:none; border:none; border-bottom:2px solid transparent;
+    color:var(--mute); font-size:.8rem; cursor:pointer; white-space:nowrap;
+  }
+  nav button.ativo{color:var(--ink); border-bottom-color:var(--accent);}
+  nav button:hover{color:var(--ink);}
+  .painel{display:none; padding:16px; overflow-y:auto; flex:1; min-height:0;}
+  .painel.ativo{display:block;}
+
+  label{display:block; font-size:.75rem; color:var(--mute); margin:12px 0 4px;}
+  input[type=text], select, textarea{
+    width:100%; padding:8px 10px; background:var(--panel2); color:var(--ink);
+    border:1px solid var(--line); border-radius:6px; font-size:.9rem; font-family:inherit;
+  }
+  input:focus, select:focus, textarea:focus{outline:none; border-color:var(--accent);}
+  textarea{resize:vertical; min-height:64px;}
+  aside.colapsada .painel{display:none;}
+  @media (max-width:820px){
+    aside.colapsada{max-height:none; flex:0 0 auto;}
+  }
+  .btn{
+    display:inline-block; margin-top:14px; padding:9px 16px;
+    background:var(--accent); color:#fff; border:none; border-radius:6px;
+    font-size:.88rem; cursor:pointer;
+  }
+  .btn:hover{background:var(--accent2);}
+  .btn.cinza{background:var(--panel2); color:var(--ink); border:1px solid var(--line);}
+  .btn.cinza:hover{border-color:var(--mute);}
+  .btn.perigo{background:transparent; color:var(--err); border:1px solid var(--err);}
+  .btn.perigo:hover{background:var(--err); color:#fff;}
+  .linha-btn{display:flex; gap:8px; flex-wrap:wrap;}
+
+  .saida{
+    margin-top:14px; padding:12px; background:var(--bg); border:1px solid var(--line);
+    border-radius:6px; font-family:"Cascadia Code", Consolas, monospace; font-size:.78rem;
+    white-space:pre-wrap; line-height:1.55; max-height:340px; overflow-y:auto; color:#cfd6dd;
+  }
+  .aviso{
+    margin-top:12px; padding:9px 12px; border-radius:6px; font-size:.8rem; display:none;
+  }
+  .aviso.ok{display:block; background:rgba(39,174,96,.12); color:#6fcf97; border:1px solid rgba(39,174,96,.4);}
+  .aviso.erro{display:block; background:rgba(231,76,60,.12); color:#eb8a7e; border:1px solid rgba(231,76,60,.4);}
+
+  #area-grafo{flex:1; position:relative; min-width:0;}
+  #grafo{width:100%; height:100%;}
+  #vazio{
+    position:absolute; inset:0; display:flex; flex-direction:column;
+    align-items:center; justify-content:center; gap:8px; color:var(--mute);
+    pointer-events:none; text-align:center; padding:20px;
+  }
+  #vazio .g{font-size:2.6rem; opacity:.4;}
+
+  #ficha{
+    position:absolute; top:14px; right:14px; width:290px; display:none;
+    background:var(--panel); border:1px solid var(--line); border-radius:8px;
+    padding:14px; box-shadow:0 6px 24px rgba(0,0,0,.45); font-size:.83rem;
+  }
+  #ficha h3{font-size:.95rem; margin-bottom:2px;}
+  #ficha .tipo-tag{font-size:.72rem; padding:1px 8px; border-radius:10px; color:#111; display:inline-block; margin:4px 0 8px;}
+  #ficha ul{list-style:none; margin:6px 0; max-height:180px; overflow-y:auto;}
+  #ficha li{display:flex; align-items:center; gap:6px; padding:3px 0; color:#cfd6dd;}
+  #ficha li .rel{flex:1; font-family:Consolas, monospace; font-size:.72rem;}
+  #ficha li button{
+    background:none; border:none; color:var(--err); cursor:pointer; font-size:.85rem; padding:0 4px;
+  }
+  #ficha .fechar{position:absolute; top:8px; right:10px; background:none; border:none; color:var(--mute); cursor:pointer; font-size:1rem;}
+
+  .legenda{
+    position:absolute; left:14px; bottom:34px; display:flex; gap:12px; flex-wrap:wrap;
+    font-size:.72rem; color:var(--mute); background:rgba(20,22,25,.75); padding:6px 10px; border-radius:6px;
+  }
+  .legenda span{display:flex; align-items:center; gap:5px;}
+  .legenda i{width:9px; height:9px; border-radius:2px; display:inline-block;}
+
+  footer{
+    flex-shrink:0; text-align:center; padding:5px; font-size:.72rem; color:var(--mute);
+    border-top:1px solid var(--line); background:var(--panel);
+  }
+  footer a{color:var(--mute);}
+
+  @media (max-width:820px){
+    main{flex-direction:column;}
+    aside{width:100%; max-height:55%; border-right:none; border-bottom:1px solid var(--line);}
+    #ficha{width:calc(100% - 28px);}
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+    <circle cx="5" cy="6" r="3" fill="#3498db"/><circle cx="19" cy="5" r="2.4" fill="#f1c40f"/>
+    <circle cx="12" cy="18" r="3" fill="#9b59b6"/><circle cx="20" cy="16" r="2.2" fill="#e74c3c"/>
+    <path d="M7.5 7.5 L11 15.5 M14.5 16.5 L17.8 6.8 M14.8 17 L18 16.2" stroke="#8b939d" stroke-width="1.3"/>
+  </svg>
+  <div>
+    <h1>Grapho Manual</h1>
+    <div class="sub">Sistema de Mapeamento de Relações Profissionais</div>
+  </div>
+  <div class="spacer"></div>
+  <span id="estado-dados">sem dados carregados</span>
+  <div class="dot" id="dot" title="Estado dos dados"></div>
+</header>
+
+<main>
+<aside>
+  <nav>
+    <button data-p="p-ent" class="ativo">Entidades</button>
+    <button data-p="p-rel">Relações</button>
+    <button data-p="p-con">Consultas</button>
+    <button data-p="p-rep">Relatórios</button>
+    <button data-p="p-ia">IA</button>
+    <button data-p="p-dad">Dados</button>
+    <button data-p="mapa" id="bt-mapa">Mapa</button>
+  </nav>
+
+  <!-- ENTIDADES -->
+  <section class="painel ativo" id="p-ent">
+    <label for="ent-id">ID único</label>
+    <input type="text" id="ent-id" placeholder="ex: p_joao, site_google">
+    <label for="ent-nome">Nome da entidade / título</label>
+    <input type="text" id="ent-nome" placeholder="ex: João Silva">
+    <label for="ent-tipo">Tipo</label>
+    <select id="ent-tipo">
+      <option>Pessoa</option><option>Website</option>
+      <option>Empresa/Dep.</option><option>Software/App</option>
+    </select>
+    <label for="ent-det">Especialidade, título ou URL</label>
+    <input type="text" id="ent-det" placeholder="ex: redes informáticas">
+    <div class="linha-btn">
+      <button class="btn" id="bt-ent" onclick="guardarEntidade()">Guardar entidade</button>
+      <button class="btn cinza" id="bt-ent-cancelar" style="display:none" onclick="cancelarEdicao()">Cancelar</button>
+    </div>
+    <div class="aviso" id="av-ent"></div>
+  </section>
+
+  <!-- RELAÇÕES -->
+  <section class="painel" id="p-rel">
+    <label for="rel-origem">Origem</label>
+    <select id="rel-origem"></select>
+    <label for="rel-tipo">Tipo de relação (pode escrever uma nova)</label>
+    <input type="text" id="rel-tipo" list="tipos-rel" value="CONHECE">
+    <datalist id="tipos-rel">
+      <option>CONHECE</option><option>DEVE_FAVORES_A</option><option>TRABALHA_COM</option>
+      <option>SABE_PROGRAMAR_EM</option><option>ESTA_ALOJADO_EM</option><option>PESQUISA_EM</option>
+    </datalist>
+    <label for="rel-destino">Destino</label>
+    <select id="rel-destino"></select>
+    <button class="btn" onclick="criarRelacao()">Criar relação</button>
+    <div class="aviso" id="av-rel"></div>
+  </section>
+
+  <!-- CONSULTAS -->
+  <section class="painel" id="p-con">
+    <label>Como chego a…? (caminho entre duas entidades)</label>
+    <select id="con-origem"></select>
+    <div style="height:6px"></div>
+    <select id="con-destino"></select>
+    <button class="btn" onclick="uiCaminho()">Encontrar caminho</button>
+
+    <label style="margin-top:20px">Quem sabe de…? (nome, especialidade ou relação)</label>
+    <input type="text" id="con-termo" placeholder="ex: redes, António, universidade"
+           onkeydown="if(event.key==='Enter')uiPesquisa()">
+    <button class="btn" onclick="uiPesquisa()">Pesquisar</button>
+    <div class="saida" id="con-saida">Os resultados das consultas aparecem aqui.</div>
+  </section>
+
+  <!-- RELATÓRIOS -->
+  <section class="painel" id="p-rep">
+    <div class="linha-btn">
+      <button class="btn" onclick="uiRelatorio()">Gerar relatório</button>
+      <button class="btn cinza" onclick="exportarRelatorio()">Exportar (Markdown)</button>
+    </div>
+    <div class="saida" id="rep-saida">Clique em "Gerar relatório" para ver hubs, conectores, contactos isolados e grupos separados da sua rede.</div>
+  </section>
+
+  <!-- IA -->
+  <section class="painel" id="p-ia">
+    <label for="ia-fornecedor">Fornecedor</label>
+    <select id="ia-fornecedor" onchange="modoFornecedor()">
+      <option value="local">Local — o meu PC (Ollama)</option>
+      <option value="claude">Claude (Anthropic)</option>
+      <option value="gemini">Gemini (Google)</option>
+    </select>
+    <div id="ia-campos-local">
+      <label for="ia-endpoint">Endereço do Ollama (Tailscale ou WiFi local)</label>
+      <input type="text" id="ia-endpoint" value="http://100.86.18.39:11434" autocomplete="off">
+      <label for="ia-modelo">Modelo</label>
+      <input type="text" id="ia-modelo" value="qwen3:8b" autocomplete="off">
+      <p style="font-size:.72rem; color:var(--mute); margin-top:4px; line-height:1.45">
+        Modo soberano: a rede é analisada no seu próprio PC — nada sai das suas máquinas.
+      </p>
+    </div>
+    <div id="ia-campos-nuvem" style="display:none">
+    <label for="ia-chave">Chave de API</label>
+    <input type="password" id="ia-chave" placeholder="sk-ant-… ou AIza…" autocomplete="off">
+    <p style="font-size:.72rem; color:var(--mute); margin-top:4px; line-height:1.45">
+      A chave fica apenas na memória desta página e é enviada só ao fornecedor escolhido —
+      nunca a terceiros. A rede completa é incluída no pedido: use apenas com dados que
+      aceita enviar para a nuvem.
+    </p>
+    </div>
+    <label for="ia-pergunta">Pergunta à rede</label>
+    <textarea id="ia-pergunta" rows="3" placeholder="ex: Quem devo apresentar a quem para chegar mais depressa à Universidade X? Que favores tenho por cobrar?"></textarea>
+    <button class="btn" id="bt-ia" onclick="perguntarIA()">Perguntar à rede</button>
+    <div class="saida" id="ia-saida">A resposta da IA aparece aqui. As consultas e relatórios clássicos continuam a funcionar sem chave, nas outras abas.</div>
+  </section>
+
+  <!-- DADOS -->
+  <section class="painel" id="p-dad">
+    <p style="font-size:.83rem; color:var(--mute); line-height:1.5">
+      A rede grava-se automaticamente <b style="color:var(--ink)">neste dispositivo</b>
+      (armazenamento do navegador) e é reposta quando reabrir a página. Para levar os
+      dados para outro aparelho — ou para a versão Python/exe — exporte o
+      <b style="color:var(--ink)">rede_laboral.json</b>: é o mesmo formato nas duas versões.
+    </p>
+    <div class="linha-btn">
+      <button class="btn" onclick="exportarJSON()">Exportar rede_laboral.json</button>
+      <button class="btn cinza" onclick="document.getElementById('f-import').click()">Importar JSON</button>
+    </div>
+    <input type="file" id="f-import" accept=".json,application/json" style="display:none" onchange="importarJSON(this.files[0])">
+    <div class="linha-btn" style="margin-top:6px">
+      <button class="btn perigo" onclick="limparRede()">Limpar rede</button>
+    </div>
+    <div class="aviso" id="av-dad"></div>
+  </section>
+</aside>
+
+<div id="area-grafo">
+  <div id="grafo"></div>
+  <div id="vazio">
+    <div class="g">◍</div>
+    <div><b>A rede está vazia.</b></div>
+    <div style="font-size:.8rem">Adicione entidades e relações no painel ao lado,<br>ou importe um <code>rede_laboral.json</code> existente em "Dados".</div>
+  </div>
+  <div id="ficha">
+    <button class="fechar" onclick="fecharFicha()">✕</button>
+    <h3 id="fi-nome"></h3>
+    <span class="tipo-tag" id="fi-tipo"></span>
+    <div id="fi-det" style="color:var(--mute)"></div>
+    <ul id="fi-rels"></ul>
+    <div class="linha-btn">
+      <button class="btn" style="margin-top:8px; font-size:.78rem; padding:6px 12px" onclick="editarEntidadeAtual()">Editar</button>
+      <button class="btn perigo" style="margin-top:8px; font-size:.78rem; padding:6px 12px" onclick="eliminarEntidadeAtual()">Eliminar</button>
+    </div>
+  </div>
+  <div class="legenda">
+    <span><i style="background:var(--pessoa)"></i>Pessoa</span>
+    <span><i style="background:var(--website)"></i>Website</span>
+    <span><i style="background:var(--empresa)"></i>Empresa/Dep.</span>
+    <span><i style="background:var(--software)"></i>Software/App</span>
+  </div>
+</div>
+</main>
+
+<footer>Pedro Horta Soluções IA · open source (Apache 2.0)</footer>
+
+<script>
+"use strict";
+// O vis-network dispara um aviso benigno de ResizeObserver em alguns navegadores;
+// não é um erro real — suprime-se para não poluir a consola.
+window.addEventListener("error", e => {
+  if (e.message && e.message.includes("ResizeObserver")) e.stopImmediatePropagation();
+});
+
+/* ═══════════════════════════════ MODELO ═══════════════════════════════
+   Porta directa do gestor_grafos.py: MultiDiGraph (várias relações entre
+   o mesmo par), serialização compatível com nx.node_link_data(edges="edges"). */
+
+const ESTILOS = {
+  "Pessoa":       { shape:"ellipse", color:"#3498db" },
+  "Website":      { shape:"box",     color:"#e74c3c" },
+  "Empresa/Dep.": { shape:"hexagon", color:"#f1c40f" },
+  "Software/App": { shape:"diamond", color:"#9b59b6" },
+};
+const estiloNo = t => ESTILOS[t] || { shape:"dot", color:"#95a5a6" };
+
+let G = { nodes:new Map(), edges:[] };   // nodes: id → {label,tipo,detalhes}; edges: {source,target,label}
+let sujo = false;
+
+/* Gravação automática no próprio dispositivo (localStorage).
+   Wrapper em try/catch: em ambientes que a bloqueiem (ex: pré-visualização
+   do Claude.ai), a app degrada graciosamente para memória + export/import. */
+const CHAVE_REDE = "grapho_rede", CHAVE_PREFS = "grapho_prefs";
+function lsSet(k,v){ try{ localStorage.setItem(k, JSON.stringify(v)); }catch(e){} }
+function lsGet(k){ try{ const v = localStorage.getItem(k); return v ? JSON.parse(v) : null; }catch(e){ return null; } }
+function lsDel(k){ try{ localStorage.removeItem(k); }catch(e){} }
+function gravarLocal(){ lsSet(CHAVE_REDE, paraJSON()); }
+function gravarPrefs(){
+  lsSet(CHAVE_PREFS, {
+    fornecedor: document.getElementById("ia-fornecedor").value,
+    endpoint:   document.getElementById("ia-endpoint").value,
+    modelo:     document.getElementById("ia-modelo").value,
+  });
+}
+
+const nome = id => (G.nodes.get(id)?.label) || id;
+const marcarSujo = v => {
+  sujo = v;
+  document.getElementById("dot").classList.toggle("dirty", v);
+  document.getElementById("estado-dados").textContent =
+    G.nodes.size === 0 ? "sem dados carregados"
+    : `${G.nodes.size} entidades · ${G.edges.length} relações` + (v ? " · por exportar" : "");
+};
+
+function adicionarEntidade(id, nomeE, tipo, detalhes){
+  if(!id) return [false, "O ID é obrigatório."];
+  if(G.nodes.has(id)) return [false, `Já existe uma entidade com o ID '${id}'.`];
+  G.nodes.set(id, { label:nomeE || id, tipo, detalhes:detalhes || "" });
+  marcarSujo(true); gravarLocal();
+  return [true, `Entidade '${nomeE || id}' guardada com sucesso!`];
+}
+
+function editarEntidade(id, nomeE, tipo, detalhes){
+  if(!G.nodes.has(id)) return [false, "A entidade já não existe."];
+  G.nodes.set(id, { label:nomeE || id, tipo, detalhes:detalhes || "" });
+  marcarSujo(true); gravarLocal();
+  return [true, `Entidade '${nomeE || id}' actualizada.`];
+}
+
+function adicionarRelacao(origem, destino, tipo){
+  if(!G.nodes.has(origem) || !G.nodes.has(destino))
+    return [false, "Não foi possível criar a relação. Verifique se os IDs existem."];
+  if(!tipo) return [false, "Indique o tipo de relação."];
+  if(G.edges.some(e => e.source===origem && e.target===destino && e.label===tipo))
+    return [false, `A relação '${tipo}' já existe entre estas entidades.`];
+  G.edges.push({ source:origem, target:destino, label:tipo });
+  marcarSujo(true); gravarLocal();
+  return [true, "Relação criada no grafo."];
+}
+
+function eliminarEntidade(id){
+  if(!G.nodes.has(id)) return;
+  G.nodes.delete(id);
+  G.edges = G.edges.filter(e => e.source!==id && e.target!==id);
+  marcarSujo(true); gravarLocal();
+}
+
+function eliminarRelacao(i){
+  G.edges.splice(i,1);
+  marcarSujo(true); gravarLocal();
+}
+
+/* ── serialização compatível com a versão Python ── */
+function paraJSON(){
+  const chaves = {};
+  const edges = G.edges.map(e=>{
+    const par = e.source + "→" + e.target;
+    chaves[par] = (chaves[par] ?? -1) + 1;
+    return { label:e.label, source:e.source, target:e.target, key:chaves[par] };
+  });
+  const nodes = [...G.nodes].map(([id,d])=>{
+    const est = estiloNo(d.tipo);
+    return { label:d.label, title:`[${d.tipo}] ${d.label}\nDetalhes: ${d.detalhes}`,
+             tipo_entidade:d.tipo, detalhes:d.detalhes, shape:est.shape, color:est.color, id };
+  });
+  return { directed:true, multigraph:true, graph:{}, nodes, edges };
+}
+
+function deJSON(dados){
+  const nodes = new Map(), edges = [];
+  for(const n of dados.nodes || []){
+    nodes.set(n.id, { label:n.label || String(n.id),
+                      tipo:n.tipo_entidade || "?", detalhes:n.detalhes || "" });
+  }
+  for(const e of (dados.edges || dados.links || [])){
+    edges.push({ source:e.source, target:e.target, label:e.label || "?" });
+  }
+  G = { nodes, edges };
+}
+
+/* ═══════════════════════════════ CONSULTAS ═══════════════════════════════
+   Porta de consultas.py: caminhos mais curtos (não dirigido) e pesquisa
+   tolerante a acentos. */
+
+const norm = t => String(t ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase();
+
+function vizinhos(){
+  const adj = new Map([...G.nodes.keys()].map(k=>[k,new Set()]));
+  for(const e of G.edges){ adj.get(e.source)?.add(e.target); adj.get(e.target)?.add(e.source); }
+  return adj;
+}
+
+function todosCaminhosMaisCurtos(origem, destino){
+  // BFS com DAG de predecessores; enumeração de todos os caminhos mínimos.
+  const adj = vizinhos();
+  const dist = new Map([[origem,0]]);
+  const pred = new Map([[origem,[]]]);
+  const fila = [origem];
+  while(fila.length){
+    const u = fila.shift();
+    if(u === destino) break;
+    for(const v of adj.get(u) || []){
+      if(!dist.has(v)){ dist.set(v, dist.get(u)+1); pred.set(v,[u]); fila.push(v); }
+      else if(dist.get(v) === dist.get(u)+1) pred.get(v).push(u);
+    }
+  }
+  if(!dist.has(destino)) return [];
+  const caminhos = [];
+  (function retro(v, cauda){
+    if(v === origem){ caminhos.push([origem, ...cauda]); return; }
+    for(const p of pred.get(v)) retro(p, [v, ...cauda]);
+  })(destino, []);
+  return caminhos;
+}
+
+function descreverPasso(a, b){
+  const ida   = G.edges.filter(e=>e.source===a && e.target===b).map(e=>e.label);
+  const volta = G.edges.filter(e=>e.source===b && e.target===a).map(e=>e.label);
+  const partes = [];
+  if(ida.length)   partes.push(`—[${ida.join(", ")}]→`);
+  if(volta.length) partes.push(`←[${volta.join(", ")}]—`);
+  return `${nome(a)} ${partes.join(" ") || "—[?]—"} ${nome(b)}`;
+}
+
+function encontrarCaminhos(origem, destino, maxCaminhos=5){
+  if(!G.nodes.has(origem) || !G.nodes.has(destino)) return "Origem ou destino não existem na rede.";
+  if(origem === destino) return "A origem e o destino são a mesma entidade.";
+  const caminhos = todosCaminhosMaisCurtos(origem, destino);
+  if(!caminhos.length)
+    return `Não existe qualquer ligação entre '${nome(origem)}' e '${nome(destino)}'.`;
+  const passos = caminhos[0].length - 1;
+  const linhas = [`Encontrado(s) ${caminhos.length} caminho(s) com ${passos} passo(s) de '${nome(origem)}' até '${nome(destino)}':`, ""];
+  caminhos.slice(0, maxCaminhos).forEach((c,i)=>{
+    linhas.push(`Caminho ${i+1}:`);
+    for(let j=0;j<c.length-1;j++) linhas.push(`   ${j+1}. ${descreverPasso(c[j],c[j+1])}`);
+    linhas.push("");
+  });
+  if(caminhos.length > maxCaminhos)
+    linhas.push(`(... e mais ${caminhos.length - maxCaminhos} caminho(s) alternativo(s))`);
+  return linhas.join("\n");
+}
+
+function pesquisar(termo){
+  const t = norm(termo);
+  if(!t) return "Escreva um termo de pesquisa (ex: 'redes', 'António', 'universidade').";
+  const encontrados = [];
+  for(const [id,d] of G.nodes){
+    const campos = [id, d.label, d.detalhes, d.tipo].map(norm).join(" ");
+    if(campos.includes(t)) encontrados.push(id);
+  }
+  const viaRel = new Set();
+  for(const e of G.edges) if(norm(e.label).includes(t)){ viaRel.add(e.source); viaRel.add(e.target); }
+  for(const id of viaRel) if(!encontrados.includes(id)) encontrados.push(id);
+  if(!encontrados.length) return `Nenhuma entidade encontrada para '${termo}'.`;
+  const linhas = [`${encontrados.length} resultado(s) para '${termo}':`, ""];
+  for(const id of encontrados){
+    const d = G.nodes.get(id);
+    linhas.push(`● ${d.label}  [${d.tipo}]` + (d.detalhes ? ` — ${d.detalhes}` : ""));
+    for(const e of G.edges.filter(e=>e.source===id)) linhas.push(`     —[${e.label}]→ ${nome(e.target)}`);
+    for(const e of G.edges.filter(e=>e.target===id)) linhas.push(`     ←[${e.label}]— ${nome(e.source)}`);
+    linhas.push("");
+  }
+  return linhas.join("\n");
+}
+
+/* ═══════════════════════════════ RELATÓRIOS ═══════════════════════════════
+   Porta de relatorios.py, incluindo centralidade de intermediação (Brandes)
+   sobre o grafo simples não dirigido. */
+
+function grauTotal(){
+  const g = new Map([...G.nodes.keys()].map(k=>[k,0]));
+  for(const e of G.edges){ g.set(e.source, g.get(e.source)+1); g.set(e.target, g.get(e.target)+1); }
+  return g;
+}
+
+function betweennessNormalizada(){
+  // Algoritmo de Brandes sobre o grafo simples não dirigido,
+  // normalizado como nx.betweenness_centrality (default).
+  const adj = new Map([...G.nodes.keys()].map(k=>[k,new Set()]));
+  for(const e of G.edges){ adj.get(e.source)?.add(e.target); adj.get(e.target)?.add(e.source); }
+  const V=[...G.nodes.keys()], bc=new Map(V.map(v=>[v,0]));
+  for(const s of V){
+    const pilha=[], pred=new Map(V.map(v=>[v,[]]));
+    const sigma=new Map(V.map(v=>[v,0])), dist=new Map(V.map(v=>[v,-1]));
+    sigma.set(s,1); dist.set(s,0);
+    const fila=[s];
+    while(fila.length){
+      const v=fila.shift(); pilha.push(v);
+      for(const w of adj.get(v)){
+        if(dist.get(w)<0){ dist.set(w,dist.get(v)+1); fila.push(w); }
+        if(dist.get(w)===dist.get(v)+1){ sigma.set(w,sigma.get(w)+sigma.get(v)); pred.get(w).push(v); }
+      }
+    }
+    const delta=new Map(V.map(v=>[v,0]));
+    while(pilha.length){
+      const w=pilha.pop();
+      for(const v of pred.get(w))
+        delta.set(v, delta.get(v)+(sigma.get(v)/sigma.get(w))*(1+delta.get(w)));
+      if(w!==s) bc.set(w, bc.get(w)+delta.get(w));
+    }
+  }
+  const n=V.length;
+  for(const v of V){
+    let x = bc.get(v)/2;                       // não dirigido
+    if(n>2) x = x / (((n-1)*(n-2))/2);         // normalização NetworkX
+    bc.set(v,x);
+  }
+  return bc;
+}
+
+function componentes(){
+  const adj = vizinhos(), vistos = new Set(), comps = [];
+  for(const s of G.nodes.keys()){
+    if(vistos.has(s)) continue;
+    const comp=[], fila=[s]; vistos.add(s);
+    while(fila.length){
+      const u=fila.shift(); comp.push(u);
+      for(const v of adj.get(u)) if(!vistos.has(v)){ vistos.add(v); fila.push(v); }
+    }
+    comps.push(comp);
+  }
+  return comps;
+}
+
+function gerarRelatorio(topN=5){
+  if(G.nodes.size === 0) return "A rede está vazia — adicione entidades primeiro.";
+  const hoje = new Date();
+  const dd = String(hoje.getDate()).padStart(2,"0"), mm = String(hoje.getMonth()+1).padStart(2,"0");
+  const linhas = [`# Relatório da Rede — ${dd}/${mm}/${hoje.getFullYear()}`, ""];
+
+  const tipos = new Map(), rels = new Map();
+  for(const [,d] of G.nodes) tipos.set(d.tipo,(tipos.get(d.tipo)||0)+1);
+  for(const e of G.edges) rels.set(e.label,(rels.get(e.label)||0)+1);
+  const ordena = m => [...m].sort((a,b)=>b[1]-a[1]);
+  linhas.push("## Resumo",
+    `- **${G.nodes.size}** entidades: ` + ordena(tipos).map(([t,n])=>`${n} ${t}`).join(", "),
+    `- **${G.edges.length}** relações: ` + (ordena(rels).map(([r,n])=>`${n}× ${r}`).join(", ") || "nenhuma"),
+    "");
+
+  const graus = [...grauTotal()].sort((a,b)=>b[1]-a[1]).filter(([,g])=>g>0);
+  linhas.push("## Hubs — entidades com mais ligações");
+  if(graus.length)
+    for(const [id,g] of graus.slice(0,topN))
+      linhas.push(`- **${nome(id)}** [${G.nodes.get(id).tipo}] — ${g} ligação(ões)`);
+  else linhas.push("- (ainda não existem relações)");
+  linhas.push("");
+
+  const pontes = [...betweennessNormalizada()].sort((a,b)=>b[1]-a[1]).filter(([,v])=>v>0);
+  linhas.push("## Conectores — quem liga partes diferentes da rede");
+  if(pontes.length){
+    for(const [id,v] of pontes.slice(0,topN))
+      linhas.push(`- **${nome(id)}** — muitos caminhos passam por aqui (centralidade ${v.toFixed(2)})`);
+    linhas.push("", "Perder um conector divide a rede: são contactos a estimar.");
+  } else linhas.push("- (nenhum — a rede ainda é demasiado pequena ou linear)");
+  linhas.push("");
+
+  const graus0 = [...grauTotal()].filter(([,g])=>g===0).map(([id])=>id);
+  linhas.push("## Isolados — entidades sem qualquer ligação");
+  if(graus0.length){
+    for(const id of graus0) linhas.push(`- ${nome(id)} [${G.nodes.get(id).tipo}]`);
+    linhas.push("", "Sugestão: ligue-os a alguém ou remova-os do mapa.");
+  } else linhas.push("- (nenhum — todas as entidades estão ligadas)");
+  linhas.push("");
+
+  const ilhas = componentes().filter(c=>c.length>1);
+  linhas.push("## Ilhas — grupos separados dentro da rede");
+  if(ilhas.length > 1){
+    ilhas.sort((a,b)=>b.length-a.length).forEach((ilha,i)=>{
+      const membros = ilha.slice().sort().slice(0,8).map(nome).join(", ");
+      const extra = ilha.length>8 ? ` (+${ilha.length-8})` : "";
+      linhas.push(`- Grupo ${i+1} (${ilha.length} entidades): ${membros}${extra}`);
+    });
+    linhas.push("", "Grupos separados significam que não há caminho entre eles — procure quem os possa ligar.");
+  } else linhas.push("- (a rede forma um único grupo ligado)");
+
+  return linhas.join("\n");
+}
+
+/* ═══════════════════════════════ VISUALIZAÇÃO ═══════════════════════════════ */
+
+let rede = null, fichaId = null;
+
+function desenhar(){
+  const cont = document.getElementById("grafo");
+  document.getElementById("vazio").style.display = G.nodes.size ? "none" : "flex";
+  const nodes = [...G.nodes].map(([id,d])=>{
+    const est = estiloNo(d.tipo);
+    return { id, label:d.label, shape:est.shape, color:est.color,
+             font:{ color: est.shape==="ellipse"||est.shape==="box" ? "#fff" : "#e8eaed" },
+             title:`[${d.tipo}] ${d.label}\n${d.detalhes}` };
+  });
+  const edges = G.edges.map((e,i)=>({ id:i, from:e.source, to:e.target, label:e.label,
+    arrows:"to", font:{ size:10, color:"#8b939d", strokeWidth:0, align:"middle" },
+    color:{ color:"#4a5560", highlight:"#3498db" } }));
+  const dados = { nodes:new vis.DataSet(nodes), edges:new vis.DataSet(edges) };
+  const opcoes = {
+    physics:{ barnesHut:{ gravitationalConstant:-8000 }, stabilization:{ iterations:120 } },
+    interaction:{ hover:true },
+    edges:{ smooth:{ type:"dynamic" } },
+  };
+  if(rede){ rede.setData(dados); }
+  else{
+    rede = new vis.Network(cont, dados, opcoes);
+    rede.on("click", p=>{
+      if(p.nodes.length) abrirFicha(p.nodes[0]);
+      else fecharFicha();
+    });
+  }
+}
+
+function abrirFicha(id){
+  fichaId = id;
+  const d = G.nodes.get(id);
+  if(!d) return;
+  document.getElementById("fi-nome").textContent = d.label;
+  const tag = document.getElementById("fi-tipo");
+  tag.textContent = d.tipo; tag.style.background = estiloNo(d.tipo).color;
+  document.getElementById("fi-det").textContent = d.detalhes || "(sem detalhes)";
+  const ul = document.getElementById("fi-rels"); ul.innerHTML = "";
+  G.edges.forEach((e,i)=>{
+    if(e.source!==id && e.target!==id) return;
+    const li = document.createElement("li");
+    const span = document.createElement("span"); span.className="rel";
+    span.textContent = e.source===id
+      ? `—[${e.label}]→ ${nome(e.target)}` : `←[${e.label}]— ${nome(e.source)}`;
+    const bt = document.createElement("button"); bt.textContent="✕"; bt.title="Eliminar relação";
+    bt.onclick = ()=>{ eliminarRelacao(i); atualizarTudo(); abrirFicha(id); };
+    li.append(span, bt); ul.appendChild(li);
+  });
+  document.getElementById("ficha").style.display = "block";
+}
+function fecharFicha(){ fichaId=null; document.getElementById("ficha").style.display="none"; }
+function eliminarEntidadeAtual(){
+  if(fichaId===null) return;
+  if(!confirm(`Eliminar '${nome(fichaId)}' e todas as suas relações?`)) return;
+  eliminarEntidade(fichaId); fecharFicha(); atualizarTudo();
+}
+
+/* ═══════════════════════════════ INTERFACE ═══════════════════════════════ */
+
+document.querySelectorAll("nav button").forEach(b=>{
+  b.onclick = ()=>{
+    document.querySelectorAll("nav button").forEach(x=>x.classList.remove("ativo"));
+    document.querySelectorAll(".painel").forEach(x=>x.classList.remove("ativo"));
+    b.classList.add("ativo");
+    const aside = document.querySelector("aside");
+    if(b.dataset.p === "mapa"){
+      aside.classList.add("colapsada");        // esconde os painéis: o mapa ocupa o ecrã
+      if(rede) setTimeout(()=>rede.fit(), 60); // reenquadra o grafo no novo espaço
+    }else{
+      aside.classList.remove("colapsada");
+      document.getElementById(b.dataset.p).classList.add("ativo");
+    }
+  };
+});
+
+function aviso(id, ok, msg){
+  const el = document.getElementById(id);
+  el.className = "aviso " + (ok ? "ok" : "erro");
+  el.textContent = msg;
+  setTimeout(()=>{ el.className = "aviso"; }, 4000);
+}
+
+function atualizarCombos(){
+  const ids = [...G.nodes.keys()];
+  for(const sel of ["rel-origem","rel-destino","con-origem","con-destino"]){
+    const el = document.getElementById(sel), atual = el.value;
+    el.innerHTML = "";
+    (ids.length ? ids : ["Sem dados"]).forEach(id=>{
+      const o = document.createElement("option");
+      o.value = id; o.textContent = ids.length ? `${nome(id)}  (${id})` : id;
+      el.appendChild(o);
+    });
+    if(ids.includes(atual)) el.value = atual;
+  }
+}
+function atualizarTudo(){ atualizarCombos(); desenhar(); marcarSujo(sujo); }
+
+let emEdicao = null;   // ID da entidade em correcção, ou null
+
+function guardarEntidade(){
+  const id  = document.getElementById("ent-id").value.trim();
+  const nm  = document.getElementById("ent-nome").value.trim();
+  const tp  = document.getElementById("ent-tipo").value;
+  const det = document.getElementById("ent-det").value.trim();
+  const [ok,msg] = emEdicao ? editarEntidade(emEdicao, nm, tp, det)
+                            : adicionarEntidade(id, nm, tp, det);
+  aviso("av-ent", ok, msg);
+  if(ok){ cancelarEdicao(); atualizarTudo(); }
+}
+
+function editarEntidadeAtual(){
+  if(fichaId === null) return;
+  const d = G.nodes.get(fichaId);
+  emEdicao = fichaId;
+  document.getElementById("ent-id").value = fichaId;
+  document.getElementById("ent-id").disabled = true;   // o ID é a identidade: não muda
+  document.getElementById("ent-nome").value = d.label;
+  document.getElementById("ent-tipo").value = d.tipo;
+  document.getElementById("ent-det").value = d.detalhes;
+  document.getElementById("bt-ent").textContent = "Actualizar entidade";
+  document.getElementById("bt-ent-cancelar").style.display = "";
+  fecharFicha();
+  document.querySelector('nav button[data-p="p-ent"]').click();
+}
+
+function cancelarEdicao(){
+  emEdicao = null;
+  document.getElementById("ent-id").disabled = false;
+  ["ent-id","ent-nome","ent-det"].forEach(i=>document.getElementById(i).value="");
+  document.getElementById("bt-ent").textContent = "Guardar entidade";
+  document.getElementById("bt-ent-cancelar").style.display = "none";
+}
+
+function criarRelacao(){
+  const [ok,msg] = adicionarRelacao(
+    document.getElementById("rel-origem").value,
+    document.getElementById("rel-destino").value,
+    document.getElementById("rel-tipo").value.trim().toUpperCase().replace(/\s+/g,"_"));
+  aviso("av-rel", ok, msg);
+  if(ok) atualizarTudo();
+}
+
+function uiCaminho(){
+  document.getElementById("con-saida").textContent =
+    encontrarCaminhos(document.getElementById("con-origem").value,
+                      document.getElementById("con-destino").value);
+}
+function uiPesquisa(){
+  document.getElementById("con-saida").textContent =
+    pesquisar(document.getElementById("con-termo").value);
+}
+function uiRelatorio(){
+  document.getElementById("rep-saida").textContent = gerarRelatorio();
+}
+
+function descarregar(nomeF, conteudo, mime){
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([conteudo], { type:mime }));
+  a.download = nomeF; a.click();
+  URL.revokeObjectURL(a.href);
+}
+function exportarRelatorio(){
+  descarregar(`relatorio_rede_${new Date().toISOString().slice(0,10)}.md`,
+    gerarRelatorio() + "\n", "text/markdown");
+}
+function exportarJSON(){
+  descarregar("rede_laboral.json", JSON.stringify(paraJSON(), null, 4), "application/json");
+  marcarSujo(false);
+}
+function importarJSON(fich){
+  if(!fich) return;
+  const r = new FileReader();
+  r.onload = ()=>{
+    try{
+      deJSON(JSON.parse(r.result));
+      gravarLocal(); marcarSujo(false); atualizarTudo(); fecharFicha();
+      aviso("av-dad", true, `Rede carregada: ${G.nodes.size} entidades, ${G.edges.length} relações.`);
+    }catch(e){
+      aviso("av-dad", false, "Ficheiro inválido — esperava o formato do rede_laboral.json.");
+    }
+  };
+  r.readAsText(fich, "utf-8");
+  document.getElementById("f-import").value = "";
+}
+function limparRede(){
+  if(G.nodes.size && !confirm("Limpar toda a rede? Exporte primeiro se quiser guardar os dados.")) return;
+  G = { nodes:new Map(), edges:[] };
+  lsDel(CHAVE_REDE);
+  marcarSujo(false); atualizarTudo(); fecharFicha();
+}
+
+/* ═══════════════════════════════ IA ═══════════════════════════════
+   Perguntas em linguagem natural sobre a rede, via API da Anthropic
+   (Claude) ou da Google (Gemini). A chave vive só na memória da página. */
+
+function serializarRede(){
+  const graus = grauTotal();
+  const linhas = ["ENTIDADES (com características e capacidades):"];
+  for(const [id,d] of G.nodes){
+    linhas.push(`- ${id}: "${d.label}"`);
+    linhas.push(`    · tipo: ${d.tipo}`);
+    linhas.push(`    · capacidades/detalhes: ${d.detalhes || "(não registadas)"}`);
+    linhas.push(`    · n.º de ligações: ${graus.get(id)}`);
+  }
+  linhas.push("", "RELAÇÕES (dirigidas, origem → destino):");
+  if(G.edges.length)
+    for(const e of G.edges) linhas.push(`- ${nome(e.source)} —[${e.label}]→ ${nome(e.target)}`);
+  else linhas.push("- (nenhuma)");
+
+  // Métricas pré-calculadas: poupam raciocínio estrutural ao modelo,
+  // sobretudo importante para modelos locais pequenos.
+  linhas.push("", "MÉTRICAS DA REDE (já calculadas — usa-as, não as recalcules):");
+  const topG = [...graus].sort((a,b)=>b[1]-a[1]).filter(([,g])=>g>0).slice(0,5);
+  linhas.push("- Hubs (mais ligações): " +
+    (topG.map(([id,g])=>`${nome(id)} (${g})`).join(", ") || "nenhum"));
+  const topB = [...betweennessNormalizada()].sort((a,b)=>b[1]-a[1]).filter(([,v])=>v>0).slice(0,5);
+  linhas.push("- Conectores (centralidade de intermediação): " +
+    (topB.map(([id,v])=>`${nome(id)} (${v.toFixed(2)})`).join(", ") || "nenhum"));
+  const isolados = [...graus].filter(([,g])=>g===0).map(([id])=>nome(id));
+  linhas.push("- Isolados: " + (isolados.join(", ") || "nenhum"));
+  const ilhas = componentes().filter(c=>c.length>1);
+  linhas.push("- Grupos separados (sem caminho entre si): " +
+    (ilhas.length>1 ? ilhas.map((c,i)=>`Grupo ${i+1} [${c.map(nome).join(", ")}]`).join(" | ") : "a rede é um único grupo"));
+  return linhas.join("\n");
+}
+
+const PROMPT_SISTEMA =
+  "És o analista de rede do Grapho Manual. Responde em português europeu, de forma " +
+  "directa e concisa, APENAS com base na rede de contactos fornecida — nunca inventes " +
+  "entidades ou relações que não constem dela. Quando útil, indica cadeias de contactos " +
+  "passo a passo (ex: A —[CONHECE]→ B). Se a rede não contiver informação suficiente " +
+  "para responder, di-lo explicitamente.";
+
+async function chamarClaude(chave, contexto, pergunta){
+  const headers = { "Content-Type":"application/json" };
+  if(chave){
+    headers["x-api-key"] = chave;
+    headers["anthropic-version"] = "2023-06-01";
+    headers["anthropic-dangerous-direct-browser-access"] = "true";
+  }
+  const r = await fetch("https://api.anthropic.com/v1/messages", {
+    method:"POST", headers,
+    body: JSON.stringify({
+      model:"claude-sonnet-4-6", max_tokens:1000,
+      system: PROMPT_SISTEMA,
+      messages:[{ role:"user", content:`${contexto}\n\nPERGUNTA: ${pergunta}` }],
+    }),
+  });
+  const dados = await r.json();
+  if(!r.ok) throw new Error(dados?.error?.message || `HTTP ${r.status}`);
+  return (dados.content || []).filter(b=>b.type==="text").map(b=>b.text).join("\n");
+}
+
+async function chamarGemini(chave, contexto, pergunta){
+  if(!chave) throw new Error("O Gemini precisa de uma chave de API (aistudio.google.com).");
+  const url = "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key="
+              + encodeURIComponent(chave);
+  const r = await fetch(url, {
+    method:"POST", headers:{ "Content-Type":"application/json" },
+    body: JSON.stringify({
+      systemInstruction:{ parts:[{ text:PROMPT_SISTEMA }] },
+      contents:[{ role:"user", parts:[{ text:`${contexto}\n\nPERGUNTA: ${pergunta}` }] }],
+    }),
+  });
+  const dados = await r.json();
+  if(!r.ok) throw new Error(dados?.error?.message || `HTTP ${r.status}`);
+  return (dados.candidates?.[0]?.content?.parts || []).map(p=>p.text || "").join("");
+}
+
+async function chamarLocal(endpoint, modelo, contexto, pergunta){
+  const base = endpoint.replace(/\/+$/,"");
+  let r;
+  try{
+    r = await fetch(base + "/api/chat", {
+      method:"POST", headers:{ "Content-Type":"application/json" },
+      body: JSON.stringify({
+        model: modelo, stream:false, think:false,
+        options:{ temperature:0.2, num_ctx:8192 },
+        messages:[
+          { role:"system", content:PROMPT_SISTEMA },
+          { role:"user", content:`${contexto}\n\nPERGUNTA: ${pergunta}` },
+        ],
+      }),
+    });
+  }catch(e){
+    throw new Error("Não foi possível contactar o Ollama em " + base +
+      ". Verifique: (1) o PC está ligado e na mesma rede/Tailscale; " +
+      "(2) o Ollama arrancou com OLLAMA_HOST=0.0.0.0 e OLLAMA_ORIGINS=*; " +
+      "(3) se abriu esta página por HTTPS (GitHub Pages), o navegador bloqueia " +
+      "chamadas http:// — use 'tailscale serve' para dar HTTPS ao Ollama, " +
+      "ou abra o grapho.html localmente.");
+  }
+  const dados = await r.json();
+  if(!r.ok) throw new Error(dados?.error || `HTTP ${r.status}`);
+  // remover blocos de raciocínio de modelos tipo Qwen3, se vierem no texto
+  return String(dados?.message?.content || "").replace(/<think>[\s\S]*?<\/think>/g,"").trim();
+}
+
+function modoFornecedor(){
+  const local = document.getElementById("ia-fornecedor").value === "local";
+  document.getElementById("ia-campos-local").style.display = local ? "" : "none";
+  document.getElementById("ia-campos-nuvem").style.display = local ? "none" : "";
+}
+
+async function perguntarIA(){
+  const saida = document.getElementById("ia-saida");
+  const pergunta = document.getElementById("ia-pergunta").value.trim();
+  if(!pergunta){ saida.textContent = "Escreva uma pergunta primeiro."; return; }
+  if(G.nodes.size === 0){ saida.textContent = "A rede está vazia — adicione entidades primeiro."; return; }
+  const fornecedor = document.getElementById("ia-fornecedor").value;
+  const chave = document.getElementById("ia-chave").value.trim();
+  const bt = document.getElementById("bt-ia");
+  bt.disabled = true; saida.textContent = "A analisar a rede…";
+  try{
+    const contexto = "REDE DE CONTACTOS PROFISSIONAIS:\n\n" + serializarRede();
+    if(fornecedor === "local"){
+      saida.textContent = "A analisar a rede no seu PC…";
+      saida.textContent = await chamarLocal(
+        document.getElementById("ia-endpoint").value.trim(),
+        document.getElementById("ia-modelo").value.trim() || "qwen3:8b",
+        contexto, pergunta);
+    }else{
+      saida.textContent = fornecedor === "gemini"
+        ? await chamarGemini(chave, contexto, pergunta)
+        : await chamarClaude(chave, contexto, pergunta);
+    }
+  }catch(e){
+    saida.textContent = "Erro: " + e.message;
+  }finally{
+    bt.disabled = false;
+  }
+}
+
+
+
+window.addEventListener("beforeunload", e=>{ if(sujo){ e.preventDefault(); e.returnValue=""; } });
+
+// Repor a última rede e preferências gravadas neste dispositivo
+(function(){
+  const rede0 = lsGet(CHAVE_REDE);
+  if(rede0 && Array.isArray(rede0.nodes) && rede0.nodes.length) deJSON(rede0);
+  const p = lsGet(CHAVE_PREFS);
+  if(p){
+    if(p.fornecedor) document.getElementById("ia-fornecedor").value = p.fornecedor;
+    if(p.endpoint)   document.getElementById("ia-endpoint").value   = p.endpoint;
+    if(p.modelo)     document.getElementById("ia-modelo").value     = p.modelo;
+    modoFornecedor();
+  }
+  for(const id of ["ia-fornecedor","ia-endpoint","ia-modelo"])
+    document.getElementById(id).addEventListener("change", gravarPrefs);
+})();
+
+atualizarTudo();
+</script>
+</body>
+</html>
